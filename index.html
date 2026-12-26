@@ -725,7 +725,7 @@ function openGoal(){var g=getGoal();document.getElementById('goalInput').value=(
 function goalResolve(ok){document.getElementById('goalOv').classList.remove('open');if(ok){saveGoal({month:curMonthKey(),target:+document.getElementById('goalInput').value||0});toast('План сохранён','ok');renderAll()}}
 
 function renderKanban(){var sw=document.getElementById('kanbanSwitch');if(sw)sw.innerHTML=buildPipeButtons();var p=state.pipeline,st=stagesOf(p),keys=Object.keys(st),h='';for(var i=0;i<keys.length;i++){var s=+keys[i],cfg=st[keys[i]],arr=[];for(var j=0;j<leads.length;j++){if(pipeOf(leads[j])===p&&leads[j].stage===s)arr.push(leads[j])}var sm=0;for(var j=0;j<arr.length;j++)sm+=+arr[j].budget;h+='<div class="kcol" ondragover="event.preventDefault();this.classList.add(\'drag-over\')" ondragleave="this.classList.remove(\'drag-over\')" ondrop="dropCard(event,'+s+')"><div class="kcol-h"><span class="kcol-dot" style="background:'+cfg.c+';color:'+cfg.c+'"></span><span class="kcol-name">'+esc(cfg.n)+'</span><span class="kcol-count">'+arr.length+'</span></div><div class="kcol-sum"><span>Σ '+fmt(sm)+'</span><span>'+(PIPELINES[p].prob[s]||0)+'%</span></div><div class="kcol-body">';if(arr.length){for(var j=0;j<arr.length;j++)h+=cardHTML(arr[j])}else{h+='<div style="text-align:center;color:var(--mut2);font-size:12px;padding:14px">пусто</div>'}h+='</div></div>'}document.getElementById('kanban').innerHTML=h}
-function cardHTML(l){var dc=dateCls(l),pri=PRIORITY[l.priority]||PRIORITY.normal,h=health(l),age=Math.floor((Date.now()-(l.stageChangedAt||l.createdAt||Date.now()))/864e5),ps=paymentStatus(l),paid=calcPaid(l);var r='<div class="kcard" draggable="true" style="--sc:'+stageInfo(l).c+'" ondragstart="dragStart(event,'+l.id+')" ondragend="this.classList.remove(\'dragging\')" onclick="openDrawer('+l.id+')"><div class="kcard-name">'+pri.i+' '+esc(l.name)+' <span style="float:right;font-size:10px" title="'+esc(h.t)+'">'+h.i+'</span></div><div class="kcard-row"><span class="ktype">'+esc(l.type)+'</span>'+(inActiveWork(l)&&age>=3?'<span class="kage">⏳ '+age+' дн</span>':'')+'</div>'+(l.nextAction?'<div class="knext">'+esc(l.nextAction)+'</div>':'')+'<div class="kcard-foot"><span class="kbudget">'+fmt(l.budget)+'</span>'+(ps.key?'<span class="kpay '+ps.cls+'">'+(paid>0?fmt(paid)+' ':'')+esc(ps.t)+'</span>':'')+'<span class="kdate '+dc.cls+'">'+esc(dc.label)+'</span></div></div>';return r}
+function cardHTML(l){var dc=dateCls(l),pri=PRIORITY[l.priority]||PRIORITY.normal,h=health(l),age=Math.floor((Date.now()-(l.stageChangedAt||l.createdAt||Date.now()))/864e5),ps=paymentStatus(l),paid=calcPaid(l);var r='<div class="kcard'+(isOpen(l)&&(!l.nextDate||l.nextDate<dstr(new Date()))?' late':'')+'" draggable="true" style="--sc:'+stageInfo(l).c+'" ondragstart="dragStart(event,'+l.id+')" ondragend="this.classList.remove(\'dragging\')" onclick="openDrawer('+l.id+')"><div class="kcard-name">'+pri.i+' '+esc(l.name)+' <span style="float:right;font-size:10px" title="'+esc(h.t)+'">'+h.i+'</span></div><div class="kcard-row"><span class="ktype">'+esc(l.type)+'</span>'+(inActiveWork(l)&&age>=3?'<span class="kage">⏳ '+age+' дн</span>':'')+'</div>'+(l.nextAction?'<div class="knext">'+esc(l.nextAction)+'</div>':'')+'<div class="kcard-foot"><span class="kbudget">'+fmt(l.budget)+'</span>'+(ps.key?'<span class="kpay '+ps.cls+'">'+(paid>0?fmt(paid)+' ':'')+esc(ps.t)+'</span>':'')+'<span class="kdate '+dc.cls+'">'+esc(dc.label)+'</span></div></div>';return r}
 function dragStart(e,id){e.dataTransfer.setData('id',String(id));e.target.classList.add('dragging')}
 function dropCard(e,stage){e.preventDefault();e.currentTarget.classList.remove('drag-over');var id=+e.dataTransfer.getData('id'),l=findLead(id);if(l&&l.stage!==stage)moveStage(l,stage)}
 
@@ -1306,6 +1306,67 @@ function finder(){var v=document.getElementById('view-calls');if(!v||document.ge
 var g0=window.go;window.go=function(){g0.apply(this,arguments);var a=document.querySelector(".sidebar .nav-item.active");if(a&&innerWidth<=800)a.scrollIntoView({block:"nearest",inline:"center"})};
 var r=window.renderAll;window.renderAll=function(){r.apply(this,arguments);finder()};
 new MutationObserver(finder).observe(document.querySelector('.main'),{childList:true,subtree:true});
+})();
+</script>
+<script>
+(function(){
+function day(n){var d=new Date();d.setDate(d.getDate()+n);return dstr(d)}
+function byId(id){return leads.filter(function(q){return String(q.id)===String(id)})[0]}
+function tasks(){try{return JSON.parse(localStorage.getItem('crm_tasks'))||[]}catch(e){return[]}}
+var AUTO={3:[['Узнать решение по демо',2]],won:[['Спросить, всё ли работает',7],['Попросить отзыв и рекомендацию',14],['Предложить поддержку или доработки',30]]};
+var seen={};leads.forEach(function(l){seen[l.id]=l.stage});
+function digits(c){var n=String(c||'').replace(/\D/g,'');return n.length>9?n.slice(-10):String(c||'').trim().toLowerCase()}
+var s=window.save;window.save=function(){var t=tasks(),add=false;leads.forEach(function(l){var old=seen[l.id];seen[l.id]=l.stage;
+if(old===undefined){var k=digits(l.contact);if(k&&leads.some(function(q){return q!==l&&digits(q.contact)===k}))toast('Внимание: клиент с таким контактом уже есть','err')}
+if(old===l.stage)return;var key=isWon(l)?'won':(pipeOf(l)==='auto'&&l.stage===3?3:0);if(!key)return;
+AUTO[key].forEach(function(a,i){var id='auto-'+l.id+'-'+key+'-'+i;if(!t.some(function(q){return q.id===id})){t.push({id:id,t:a[0]+': '+l.name,d:day(a[1]),_owner:l._owner});add=true}})});
+if(add)localStorage.setItem('crm_tasks',JSON.stringify(t));return s.apply(this,arguments)};
+var skip={};
+function focus(){var old=document.getElementById('card');if(old)old.remove();var t=day(0);
+var q=leads.filter(function(l){return pipeOf(l)===state.pipeline&&isOpen(l)&&l.stage<=4&&!skip[l.id]&&(!l.nextDate||l.nextDate<=t)}).sort(function(a,b){return(+b.budget||0)*probOf(b)-(+a.budget||0)*probOf(a)});
+var l=q[0],c=document.createElement('div');c.id='card';
+var texts={};try{texts=JSON.parse(localStorage.getItem('crm_msgs'))||{}}catch(e){}
+if(!l){c.innerHTML='<div><div class="c"><h3>Все на сегодня обработаны</h3><button class="b" data-x>Закрыть</button></div></div>'}else{
+var def={1:'Когда удобно созвониться на 15 минут?',2:'Готовлю для вас демо. Когда удобно его посмотреть?',3:'Как вам демо? Что осталось обсудить?',4:'Когда удобно внести предоплату, чтобы мы начали?'};
+var h=(l.history||[]).slice(-3).reverse().map(function(e){return'<div class="li">'+esc(e.text)+'</div>'}).join('');
+c.innerHTML='<div><div class="c"><button data-x>← Закрыть</button><div class="sub">Осталось: '+q.length+'</div><h3>'+esc(l.name)+'</h3><div class="sub">'+esc(stageName(pipeOf(l),l.stage))+', '+fmt(l.budget)+', '+esc(l.contact||'')+'</div><div class="sub">'+esc(l.need||'')+'</div>'+h+'</div><div class="c"><h3>Сообщение</h3><textarea id="m" rows="4">'+esc(String(l.name||'').split(' ')[0]+', здравствуйте! '+(texts[l.stage]||def[l.stage]||def[3]))+'</textarea><button class="b" data-send>Скопировать и открыть чат</button></div><div class="c"><h3>Написал, напомнить через</h3><button data-n="1">1 день</button><button data-n="3">3 дня</button><button data-n="7">неделю</button><button data-skip>Пропустить</button><button data-open>Карточка</button></div></div>'}
+document.body.appendChild(c);
+c.onclick=function(e){var b=e.target;if(b===c||b.hasAttribute('data-x')){c.remove();renderAll();return}
+if(b.hasAttribute('data-send')){var v=c.querySelector('#m').value,x=String(l.contact||''),ig=x.match(/(?:^@|instagram\.com\/)([\w.]+)/),n=x.replace(/\D/g,'');if(navigator.clipboard)navigator.clipboard.writeText(v).catch(function(){});var u=ig?'https://instagram.com/'+ig[1]:n.length>9?'https://wa.me/'+n+'?text='+encodeURIComponent(v):'';if(u)window.open(u,'_blank');toast('Текст скопирован','ok')}
+else if(b.dataset.n){l.nextDate=day(+b.dataset.n);l.nextAction='Написать повторно';addHist(l,'note','Написал клиенту, следующий контакт '+parseD(l.nextDate).toLocaleDateString('ru-RU'),'#0a5cff');save();focus()}
+else if(b.hasAttribute('data-skip')){skip[l.id]=1;focus()}
+else if(b.hasAttribute('data-open')){c.remove();openDrawer(l.id)}}}
+function kp(l){var w=window.open('','_blank');if(!w){toast('Разрешите всплывающие окна','err');return}
+w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>КП '+esc(l.name)+'</title><body style="font:16px/1.6 sans-serif;max-width:700px;margin:40px auto;padding:0 20px" contenteditable="true"><h1>Коммерческое предложение</h1><p>Для: '+esc(l.company||l.name)+'<br>Дата: '+new Date().toLocaleDateString('ru-RU')+'</p><h2>Ваша задача</h2><p>'+esc(l.need||'Опишите задачу клиента')+'</p><h2>Что сделаем</h2><ul><li>'+(pipeOf(l)==='sites'?'Разработка сайта под ваш бизнес':'Система управления бизнесом под ваши процессы')+'</li></ul><h2>Стоимость</h2><p><b>'+fmt(l.budget)+'</b></p><h2>Сроки</h2><p>Укажите срок</p><p>С уважением, Роберт</p></body>');w.document.close()}
+var rd=window.renderDrawer;window.renderDrawer=function(){rd.apply(this,arguments);var l=byId(state.drawerId),h=document.getElementById('hero');if(!l||!h)return;
+var d=(l.nextDate||day(1)).replace(/-/g,''),n=new Date(parseD(l.nextDate||day(1)));n.setDate(n.getDate()+1);
+h.insertAdjacentHTML('beforeend','<div><a target="_blank" rel="noopener" href="https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent((l.nextAction||'Связаться')+': '+l.name)+'&dates='+d+'/'+dstr(n).replace(/-/g,'')+'">В Google Календарь</a><button data-kp>Сделать КП</button></div>');
+h.querySelector('[data-kp]').onclick=function(){kp(l)}};
+function extra(){var v=document.getElementById('view-dozhim');if(!document.getElementById('go1')){var b=document.createElement('button');b.id='go1';b.className='aib';b.style.margin='0 0 14px';b.textContent='Дожать всех по очереди';b.onclick=function(){skip={};focus()};v.insertBefore(b,v.firstChild)}
+var hi=document.getElementById('hi'),last=+localStorage.getItem('crm_backup')||0;if(hi&&Date.now()-last>6048e5&&leads.length)hi.insertAdjacentHTML('beforeend','<div class="li" data-bk><b>Пора скачать резервную копию</b><span>Нажмите здесь</span></div>')}
+document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-bk]')){localStorage.setItem('crm_backup',Date.now());exportBackup();renderAll()}});
+var r=window.renderAll;window.renderAll=function(){r.apply(this,arguments);extra()};renderAll();
+})();
+</script>
+<style>
+.nav-item[data-view=dozhim],.nav-item[data-view=proposals],.nav-item[data-view=learn],.nav-item[data-view=calls],#go1,#hero .aib,#hero .aiout,#hero [data-kp],.kcard.none{display:none!important}
+.kcard.late{box-shadow:inset 4px 0 0 #f0290f!important}
+#mlist .li{cursor:pointer;padding:14px}
+</style><script>
+(function(){
+var r=window.renderAll;window.renderAll=function(){r.apply(this,arguments);
+document.querySelectorAll('#md>.c').forEach(function(c){var h=c.querySelector('h3');if(h&&/^(Ближайшие|Сильные|Сделки по этапам|В воронке|Средний чек|Потеряно|Конверсия)/.test(h.textContent))c.remove();else if(h&&/^Что доработать/.test(h.textContent))c.style.gridColumn='1/-1'});
+document.querySelectorAll('#an>.c').forEach(function(c){var h=c.querySelector('h3');if(h&&/^(ИИ|В какие дни)/.test(h.textContent))c.remove()});
+var k=document.getElementById('key');if(k)k.parentNode.remove()};
+window.coldInit=function(me){if(me.role==='owner')return;
+var s=document.createElement('section');s.className='view';s.id='view-my';s.innerHTML='<div class="c"><h3>Мои лиды</h3><div class="acts" style="margin:0 0 12px"><button class="b">+ Новый лид</button></div><input id="mq" placeholder="Поиск по имени или телефону" style="width:100%;box-sizing:border-box;padding:13px;border:0"><div id="mlist"></div></div>';document.querySelector('.main').appendChild(s);
+var st=document.createElement('style');st.textContent='.sidebar .nav,.sidebar .btn-new,#more,.side-foot,.main>.view:not(#view-my),#view-my:not(.active){display:none!important}';document.head.appendChild(st);
+function draw(){var q=document.getElementById('mq').value.toLowerCase();document.getElementById('mlist').innerHTML=leads.slice().reverse().filter(function(l){return(l.name+' '+l.contact).toLowerCase().indexOf(q)>=0}).map(function(l){return'<div class="li" data-id="'+esc(l.id)+'"><span><b>'+esc(l.name)+'</b><br>'+esc(l.contact||'')+'</span><span>'+esc(stageName(pipeOf(l),l.stage))+'</span></div>'}).join('')||'<div class="sub">Пока нет лидов</div>'}
+s.querySelector('.b').onclick=function(){openDrawer(null)};s.querySelector('#mq').oninput=draw;
+s.querySelector('#mlist').onclick=function(e){var x=e.target.closest('[data-id]');if(x){var l=leads.filter(function(q){return String(q.id)===x.dataset.id})[0];if(l)openDrawer(l.id)}};
+var r2=window.renderAll;window.renderAll=function(){r2.apply(this,arguments);draw()};
+setTimeout(function(){go('my');draw()},0)};
+renderAll();
 })();
 </script>
 </body>
