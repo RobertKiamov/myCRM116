@@ -1204,7 +1204,7 @@ set('crm_snap',snap);if(!changed)return false;
 for(var kind in ARR){var seen={},out=[];get(ARR[kind],[]).forEach(function(x){var k=kind+'|'+x.id;if(m[k]){out.push(m[k]);seen[k]=1}});Object.keys(m).forEach(function(k){if(k.indexOf(kind+'|')===0&&!seen[k])out.push(m[k])});set(ARR[kind],out)}
 ONE.forEach(function(k){if(m['setting|'+k]!=null)set(k,m['setting|'+k]);else localStorage.removeItem(k)});return true}
 function status(t){document.getElementById('cloud').textContent=t}
-async function sync(){if(busy||!ready)return;busy=true;try{await push();var before=stable(local()),rows=await pull();if(stable(local())===before&&!document.querySelector('.drawer.open')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){if(apply(rows)){location.reload();return}}status('Сохранено в облаке · Выйти')}catch(e){status('Нет связи с базой, изменения ждут')}busy=false}
+async function sync(){if(busy||!ready)return;busy=true;try{await push();var before=stable(local()),rows=await pull();if(stable(local())===before&&!document.querySelector('.drawer.open,#card')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){if(apply(rows)){window.save=window.saveCold=function(){};ready=false;location.reload();return}}status('Сохранено в облаке · Выйти')}catch(e){status('Нет связи с базой, изменения ждут')}busy=false}
 function wipe(){Object.values(ARR).concat(ONE,['crm_snap','crm_before_cloud']).forEach(function(k){localStorage.removeItem(k)})}
 var gate=document.createElement('div');gate.id='gate';gate.innerHTML='<form><b>Вход в CRM</b><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Пароль" required><button>Войти</button><div class="sub"></div></form>';document.body.appendChild(gate);
 var msg=gate.querySelector('.sub'),btn=document.createElement('button');btn.id='cloud';document.body.appendChild(btn);
@@ -1217,7 +1217,7 @@ if(!first)await push();
 var rows=await pull();
 if(first){var has=get(KEY,[]).length;if(has&&!localStorage.getItem('crm_before_cloud'))set('crm_before_cloud',local());
 if(!rows.length&&has){if(me.role!=='owner'||!confirm('Общая база пуста. Загрузить в неё '+has+' лидов из этого браузера?'))throw new Error('Перенос отменён, данные в браузере не тронуты');await push();rows=await pull()}}
-if(apply(rows)){location.reload();return}
+if(apply(rows)){window.save=window.saveCold=function(){};ready=false;location.reload();return}
 ready=true;gate.remove();status('Сохранено в облаке · Выйти');roles();setInterval(sync,15000);document.addEventListener('visibilitychange',sync)}
 function fail(e){msg.textContent=e.message==='Failed to fetch'?'Нет связи с базой':e.message}
 gate.querySelector('form').onsubmit=function(ev){ev.preventDefault();var t=ev.target;msg.textContent='Вхожу…';auth('password',{email:t.e.value.trim(),password:t.p.value}).then(start).catch(fail)};
@@ -1267,6 +1267,46 @@ lesson('7. Посмотреть видео',['<a target="_blank" rel="noopener" 
 var r=window.renderAll;window.renderAll=function(){r.apply(this,arguments);if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))draw()};draw();
 if(!boss){var c=document.createElement('style');c.textContent='.sidebar .nav-item:not([data-view=calls]):not([data-view=learn]),.sidebar .btn-new,#more,.side-foot,.main>.view:not(#view-calls):not(#view-learn){display:none!important}';document.head.appendChild(c);setTimeout(function(){go('calls')},0)}
 };
+</script>
+<style>
+.cr{cursor:pointer;display:grid;gap:4px}.cr>br,.cr>input,.cr>button{display:none}.cr a{justify-self:start;padding:6px 0}
+#find{width:100%;box-sizing:border-box;padding:13px;border:0;margin-top:14px;background:#fff!important;font:inherit}
+#card{position:fixed;inset:0;z-index:200;background:rgba(20,22,30,.45);display:flex;justify-content:flex-end}
+#card>div{background:#f1f2f4;width:min(560px,100%);overflow-y:auto;padding:16px;box-sizing:border-box}
+#card .c{margin-bottom:12px}#card label{display:block;font-size:13px;color:#6d717c;margin-top:10px}
+#card input,#card textarea,#card select{width:100%;box-sizing:border-box;border:0;padding:12px;margin-top:4px;font:400 16px Onest,sans-serif}
+#card button,#card .call{border:0;border-radius:99px;padding:12px 16px;margin:4px 4px 0 0;cursor:pointer;background:#f1f2f4;color:#17181c;font:500 14px Onest,sans-serif;text-decoration:none;display:inline-block}
+#card .b{background:#0a5cff;color:#fff}
+@media(max-width:800px){.sidebar .nav{overflow-x:auto!important;justify-content:flex-start!important;scrollbar-width:none}.sidebar .nav-item{flex:1 0 auto!important;padding:12px 14px!important;font-size:12px!important}#cloud{bottom:calc(80px + env(safe-area-inset-bottom));font-size:11px;padding:6px 10px;opacity:.85}}
+</style><script>
+(function(){
+var F=[['name','Компания'],['person','Контактное лицо'],['phone','Телефон'],['link','Сайт или Instagram'],['sphere','Сфера бизнеса'],['now','Как сейчас ведут клиентов и заявки'],['need','Что нужно клиенту'],['budget','Бюджет, ₽']];
+var ST={new:'Новый',no:'Не дозвонился',later:'Перезвонить',refuse:'Отказ',yes:'Интерес'};
+function T(){try{return JSON.parse(localStorage.getItem('crm_tasks'))||[]}catch(e){return[]}}
+function patch(id,fn){var t=T(),x=t.filter(function(q){return String(q.id)===id})[0];if(x){fn(x);localStorage.setItem('crm_tasks',JSON.stringify(t))}return x}
+function close(){var c=document.getElementById('card');if(c)c.remove();renderAll()}
+function open(id){var x=T().filter(function(q){return String(q.id)===id})[0];if(!x)return;var old=document.getElementById('card');if(old)old.remove();
+var l=leads.filter(function(q){return q.id===x.leadId})[0],c=document.createElement('div');c.id='card';
+c.innerHTML='<div><div class="c"><button data-x>← Назад</button><h3 style="margin-top:12px">'+esc(x.name)+'</h3><div class="sub">'+ST[x.st]+(l?'. В CRM, этап: '+esc(stageName(pipeOf(l),l.stage)):'')+'</div><a class="call b" href="tel:'+esc(String(x.phone).replace(/[^+\d]/g,''))+'">Позвонить '+esc(x.phone)+'</a></div>'+
+'<div class="c"><h3>Итог звонка</h3><textarea id="say" rows="3" placeholder="Что сказал клиент"></textarea><button data-s="note">Сохранить заметку</button><button data-s="no">Не дозвонился</button><button data-s="refuse">Отказ</button><label>Когда перезвонить<input type="date" id="when" value="'+dstr(new Date())+'"></label><button data-s="later">Перезвонить</button>'+(x.leadId?'':'<br><button class="b" data-s="yes" data-p="sites">Интерес: сайт</button><button class="b" data-s="yes" data-p="auto">Интерес: CRM</button>')+'</div>'+
+'<div class="c"><h3>Данные клиента</h3>'+F.map(function(f){return'<label>'+f[1]+'<input data-f="'+f[0]+'" value="'+esc(x[f[0]]||'')+'"></label>'}).join('')+'</div>'+
+'<div class="c"><h3>История</h3>'+((x.log||[]).slice().reverse().map(function(h){return'<div class="li"><span>'+esc(h.text)+'</span><small>'+esc(h.at)+'</small></div>'}).join('')||'<div class="sub">Пока пусто</div>')+'</div></div>';
+document.body.appendChild(c);
+c.addEventListener('input',function(e){var k=e.target.dataset.f;if(k)patch(id,function(q){q[k]=e.target.value;if(k==='name')q.t=e.target.value})});
+c.onclick=function(e){var b=e.target;if(b===c||b.hasAttribute('data-x'))return close();var s=b.dataset.s;if(!s)return;var say=c.querySelector('#say').value.trim(),when=c.querySelector('#when').value;
+if((s==='note'||s==='yes')&&!say&&!(s==='yes'&&x.need)){toast('Напишите, что сказал клиент','err');return}
+var cur=T().filter(function(q){return String(q.id)===id})[0],leadId=cur.leadId;
+if(s==='yes'){var about=[cur.need,say,cur.person&&'Контакт: '+cur.person,cur.sphere&&'Сфера: '+cur.sphere,cur.now&&'Сейчас: '+cur.now].filter(Boolean).join('. ');
+createLead({pipeline:b.dataset.p,name:cur.name,contact:cur.phone,company:cur.link||'',need:about,source:'Холодный звонок',budget:+String(cur.budget||'').replace(/\D/g,'')||0,priority:'warm',nextAction:'Связаться после холодного звонка',nextDate:dstr(new Date()),deadline:''},1);leadId=leads[leads.length-1].id;closeDrawer()}
+else if(leadId&&say){var ld=leads.filter(function(q){return q.id===leadId})[0];if(ld){addHist(ld,'note',say,'#0a5cff');save()}}
+patch(id,function(q){q.leadId=leadId;if(s!=='note'){q.st=s;q.called=dstr(new Date())}if(s==='later')q.d=when||q.d;if(say)q.note=say;(q.log=q.log||[]).push({at:new Date().toLocaleString('ru-RU'),text:(s==='note'?'':ST[s]+(s==='later'?' '+parseD(q.d).toLocaleDateString('ru-RU'):'')+'. ')+say})});
+renderAll();open(id)}}
+document.addEventListener('click',function(e){var row=e.target.closest&&e.target.closest('#view-calls .cr');if(row&&e.target.tagName!=='A')open(row.dataset.c)});
+function finder(){var v=document.getElementById('view-calls');if(!v||document.getElementById('find'))return;var i=document.createElement('input');i.id='find';i.placeholder='Поиск по названию или телефону';var list=v.children[v.children.length-1];v.insertBefore(i,list);i.oninput=function(){var q=i.value.toLowerCase();v.querySelectorAll('.cr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(q)<0?'none':''})}}
+var g0=window.go;window.go=function(){g0.apply(this,arguments);var a=document.querySelector(".sidebar .nav-item.active");if(a&&innerWidth<=800)a.scrollIntoView({block:"nearest",inline:"center"})};
+var r=window.renderAll;window.renderAll=function(){r.apply(this,arguments);finder()};
+new MutationObserver(finder).observe(document.querySelector('.main'),{childList:true,subtree:true});
+})();
 </script>
 </body>
 </html>
