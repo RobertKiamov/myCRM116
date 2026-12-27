@@ -1337,7 +1337,101 @@ else if(b.dataset.n){l.nextDate=day(+b.dataset.n);l.nextAction='Написать
 else if(b.hasAttribute('data-skip')){skip[l.id]=1;focus()}
 else if(b.hasAttribute('data-open')){c.remove();openDrawer(l.id)}}}
 function kp(l){var w=window.open('','_blank');if(!w){toast('Разрешите всплывающие окна','err');return}
-w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>КП '+esc(l.name)+'</title><body style="font:16px/1.6 sans-serif;max-width:700px;margin:40px auto;padding:0 20px" contenteditable="true"><h1>Коммерческое предложение</h1><p>Для: '+esc(l.company||l.name)+'<br>Дата: '+new Date().toLocaleDateString('ru-RU')+'</p><h2>Ваша задача</h2><p>'+esc(l.need||'Опишите задачу клиента')+'</p><h2>Что сделаем</h2><ul><li>'+(pipeOf(l)==='sites'?'Разработка сайта под ваш бизнес':'Система управления бизнесом под ваши процессы')+'</li></ul><h2>Стоимость</h2><p><b>'+fmt(l.budget)+'</b></p><h2>Сроки</h2><p>Укажите срок</p><p>С уважением, Роберт</p></body>');w.document.close()}
+w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>КП '+esc(l.name)+'</title><body style="font:16px/1.6 sans-serif;max-width:700px;margin:40px auto;padding:0 20px" contenteditable="true"><h1>Коммерческое предложение</h1><p>Для: '+esc(l.company||l.name)+'<br>Дата: '+new Date().toLocaleDateString('ru-RU')+'</p><h2>Ваша задача</h2><p>'+esc(l.need||'Опишите задачу клиента')+'</p><h2>Что сделаем</h2><ul><li>'+(pipeOf(l)==='sites'?'Разработка сайта под ваш бизнес':'Система управления бизнесом под ваши процессы')+'</li></ul><h2>Стоимость</h2><p><b>'+fmt(l.budget)+'</b></p><h2>Сроки</h2><p>Укажите срок</p><p>С уважением, Роберт</p><script>
+/* ОПОРА: входящие заявки с сайта — значок, панель, звук, быстрые действия. Только для owner. */
+(function(){
+if(window.__oporaInbox)return;window.__oporaInbox=1;
+var SRC='Сайт ОПОРА',SEEN='opora_site_seen',MUTE='opora_site_mute';
+function L(){return window.leads||[]}
+function esc(s){return window.esc?window.esc(s):String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function seen(){try{return JSON.parse(localStorage.getItem(SEEN)||'[]')}catch(e){return[]}}
+function mark(id){var s=seen();if(s.indexOf(String(id))<0){s.push(String(id));localStorage.setItem(SEEN,JSON.stringify(s))}}
+function site(){return L().filter(function(l){return l.source===SRC}).sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0)})}
+function fresh(){var s=seen();return site().filter(function(l){return l.stage===1&&s.indexOf(String(l.id))<0})}
+function owner(){var g=document.querySelector('.nav-item[data-view=goals]');return !!(g&&getComputedStyle(g).display!=='none'&&window.leads)}
+var ac=null;
+function ping(){
+  if(localStorage.getItem(MUTE)==='1')return;
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')return;
+    var o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.exponentialRampToValueAtTime(1318,t+.12);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.05,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.4);
+    o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.45);
+  }catch(e){}
+}
+document.addEventListener('pointerdown',function(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}},{once:true});
+var st=document.createElement('style');
+st.textContent='#opInBtn{position:fixed;right:12px;bottom:64px;z-index:95;display:none;align-items:center;gap:8px;background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff;border:0;border-radius:99px;padding:11px 18px;font:700 13px Manrope,Inter,sans-serif;cursor:pointer;box-shadow:0 10px 30px rgba(79,70,229,.45)}'
++'#opInBtn b{background:#fb7185;color:#fff;border-radius:99px;padding:1px 8px;font-size:11px}'
++'#opInPanel{position:fixed;right:12px;bottom:118px;z-index:96;width:min(430px,calc(100vw - 24px));max-height:min(62vh,560px);display:none;flex-direction:column;background:rgba(12,15,30,.97);border:1px solid rgba(148,163,255,.3);border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden;backdrop-filter:blur(14px)}'
++'#opInPanel.open{display:flex}'
++'#opInHead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(148,163,255,.18);color:#eef2ff;font:800 14px Manrope,Inter,sans-serif}'
++'#opInHead button{margin-left:auto;background:none;border:1px solid rgba(148,163,255,.3);color:#c7d2fe;border-radius:9px;width:32px;height:32px;cursor:pointer;font-size:14px}'
++'#opInHead button+button{margin-left:6px}'
++'#opInList{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}'
++'#opInList::-webkit-scrollbar{width:8px}#opInList::-webkit-scrollbar-thumb{background:#6366f1;border-radius:8px}#opInList::-webkit-scrollbar-track{background:rgba(148,163,255,.08)}'
++'.opItem{background:rgba(148,163,255,.06);border:1px solid rgba(148,163,255,.16);border-radius:13px;padding:12px 14px;color:#eef2ff;font:500 13px Manrope,Inter,sans-serif}'
++'.opItem.new{border-color:rgba(251,113,133,.55);box-shadow:0 0 0 1px rgba(251,113,133,.25)}'
++'.opItem b{font-size:13.5px}.opItem .opNew{color:#fb7185;font-size:10px;font-weight:800;margin-left:7px;letter-spacing:.5px}'
++'.opItem .opMeta{color:#8b93b8;font-size:11.5px;margin:3px 0 6px}'
++'.opItem .opNeed{color:#c7d2fe;font-size:12px;margin-bottom:9px}'
++'.opItem .opActs{display:flex;gap:7px;flex-wrap:wrap}'
++'.opItem .opActs a,.opItem .opActs button{border:0;border-radius:9px;padding:7px 12px;font:700 11.5px Manrope,Inter,sans-serif;cursor:pointer;text-decoration:none}'
++'.opOpen{background:#6366f1;color:#fff}.opCall{background:rgba(52,211,153,.18);color:#34d399}.opRead{background:rgba(148,163,255,.12);color:#c7d2fe}'
++'.opEmpty{color:#8b93b8;text-align:center;padding:26px 10px;font:500 13px Manrope,Inter,sans-serif}'
++'@media(max-width:800px){#opInBtn{bottom:132px}#opInPanel{bottom:186px}}';
+document.head.appendChild(st);
+var btn=document.createElement('button');btn.id='opInBtn';btn.type='button';
+var panel=document.createElement('div');panel.id='opInPanel';
+panel.innerHTML='<div id="opInHead">🌐 Заявки с сайта<button id="opMute" title="Звук новых заявок">🔔</button><button id="opClose" title="Закрыть">✕</button></div><div id="opInList"></div>';
+document.body.appendChild(btn);document.body.appendChild(panel);
+var list=panel.querySelector('#opInList'),muteB=panel.querySelector('#opMute');
+function muteUi(){muteB.textContent=localStorage.getItem(MUTE)==='1'?'🔕':'🔔';muteB.title=localStorage.getItem(MUTE)==='1'?'Включить звук':'Выключить звук'}
+muteUi();
+muteB.onclick=function(){localStorage.setItem(MUTE,localStorage.getItem(MUTE)==='1'?'0':'1');muteUi()};
+panel.querySelector('#opClose').onclick=function(){panel.classList.remove('open')};
+btn.onclick=function(){panel.classList.toggle('open');if(panel.classList.contains('open'))draw()};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')panel.classList.remove('open')});
+function draw(){
+  var all=site(),s=seen();
+  if(!all.length){list.innerHTML='<div class="opEmpty">Пока нет заявок с сайта.<br>Они появятся здесь автоматически.</div>';return}
+  list.innerHTML=all.map(function(l){
+    var isNew=l.stage===1&&s.indexOf(String(l.id))<0;
+    var when=l.createdAt?new Date(l.createdAt).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+    var tel=String(l.contact||'').replace(/[^+\d]/g,'');
+    return '<div class="opItem'+(isNew?' new':'')+'" data-id="'+esc(l.id)+'"><b>'+esc(l.name)+'</b>'+(isNew?'<span class="opNew">НОВАЯ</span>':'')
+    +'<div class="opMeta">'+esc(l.contact||'')+' · '+when+'</div>'
+    +(l.need?'<div class="opNeed">'+esc(l.need)+'</div>':'')
+    +'<div class="opActs"><button class="opOpen">Открыть в CRM</button>'
+    +(tel.length>5?'<a class="opCall" href="tel:'+esc(tel)+'">Позвонить</a>':'')
+    +(isNew?'<button class="opRead">Прочитано</button>':'')+'</div></div>';
+  }).join('');
+}
+list.addEventListener('click',function(e){
+  var it=e.target.closest('.opItem');if(!it)return;var id=it.dataset.id;
+  if(e.target.classList.contains('opOpen')){mark(id);panel.classList.remove('open');if(window.openDrawer)window.openDrawer(isNaN(+id)?id:+id);refresh()}
+  else if(e.target.classList.contains('opRead')){mark(id);refresh();draw()}
+});
+var last=-1;
+function refresh(){
+  if(!owner()){btn.style.display='none';panel.classList.remove('open');last=-1;return}
+  var f=fresh(),all=site();
+  btn.style.display='flex';
+  btn.innerHTML='🌐 Заявки с сайта'+(f.length?' <b>'+f.length+'</b>':'');
+  if(last>=0&&f.length>last){ping();if(window.toast)window.toast('Новая заявка с сайта: '+f[0].name,'ok')}
+  last=f.length;
+  if(panel.classList.contains('open'))draw();
+}
+var r0=window.renderAll;
+if(typeof r0==='function'){window.renderAll=function(){var out=r0.apply(this,arguments);refresh();return out}}
+setInterval(refresh,4000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)refresh()});
+refresh();
+})();
+</script>
+</body>');w.document.close()}
 var rd=window.renderDrawer;window.renderDrawer=function(){rd.apply(this,arguments);var l=byId(state.drawerId),h=document.getElementById('hero');if(!l||!h)return;
 var d=(l.nextDate||day(1)).replace(/-/g,''),n=new Date(parseD(l.nextDate||day(1)));n.setDate(n.getDate()+1);
 h.insertAdjacentHTML('beforeend','<div><a target="_blank" rel="noopener" href="https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent((l.nextAction||'Связаться')+': '+l.name)+'&dates='+d+'/'+dstr(n).replace(/-/g,'')+'">В Google Календарь</a><button data-kp>Сделать КП</button></div>');
